@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NET-MONITOR // LIVE</title>
+  <style>
+    :root {
+      --g:   #00ff41;
+      --c:   #00e5ff;
+      --pk:  #ff006e;
+      --or:  #ff9900;
+      --dim: rgba(0,255,65,0.35);
+      --bg:  #050508;
+      --bg2: #08080d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--g);
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 12px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* CRT scanlines */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0,0,0,0.07) 0px, rgba(0,0,0,0.07) 1px,
+        transparent 1px, transparent 3px
+      );
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    /* vignette */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.75) 100%);
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* ── HEADER ── */
+    header {
+      padding: 14px 22px 10px;
+      border-bottom: 1px solid var(--dim);
+      display: flex;
+      align-items: flex-end;
+      gap: 28px;
+      background: linear-gradient(180deg, rgba(0,255,65,0.04) 0%, transparent 100%);
+    }
+
+    .brand pre {
+      color: var(--c);
+      font-size: 10px;
+      line-height: 1.15;
+      text-shadow: 0 0 10px var(--c), 0 0 30px rgba(0,229,255,0.3);
+      letter-spacing: 1px;
+    }
+
+    .brand-sub {
+      color: var(--dim);
+      font-size: 10px;
+      letter-spacing: 6px;
+      margin-top: 3px;
+    }
+
+    .stats {
+      display: flex;
+      gap: 24px;
+      margin-left: auto;
+    }
+
+    .stat { text-align: center; }
+
+    .stat-val {
+      display: block;
+      font-size: 26px;
+      color: var(--c);
+      text-shadow: 0 0 12px var(--c);
+      line-height: 1;
+    }
+
+    .stat-lbl {
+      color: var(--dim);
+      font-size: 9px;
+      letter-spacing: 3px;
+    }
+
+    /* ── CONTROLS ── */
+    .controls {
+      padding: 7px 22px;
+      border-bottom: 1px solid rgba(0,255,65,0.12);
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      background: transparent;
+      border: 1px solid var(--dim);
+      color: var(--dim);
+      padding: 3px 11px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      transition: all 0.15s;
+    }
+
+    .btn:hover, .btn.on {
+      border-color: var(--g);
+      color: var(--g);
+      background: rgba(0,255,65,0.08);
+      box-shadow: 0 0 6px rgba(0,255,65,0.3);
+    }
+
+    .search {
+      background: transparent;
+      border: 1px solid var(--dim);
+      color: var(--g);
+      padding: 3px 11px;
+      font-family: inherit;
+      font-size: 11px;
+      width: 220px;
+      transition: border-color 0.15s;
+    }
+
+    .search::placeholder { color: rgba(0,255,65,0.25); }
+    .search:focus { outline: none; border-color: var(--g); }
+
+    .sep { color: var(--dim); padding: 0 2px; }
+
+    /* ── TABLE ── */
+    .wrap {
+      overflow: auto;
+      height: calc(100vh - 158px);
+    }
+
+    .wrap::-webkit-scrollbar { width: 4px; height: 4px; }
+    .wrap::-webkit-scrollbar-track { background: var(--bg); }
+    .wrap::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 2px; }
+
+    table { width: 100%; border-collapse: collapse; }
+
+    thead {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--bg2);
+    }
+
+    th {
+      padding: 7px 12px;
+      color: var(--c);
+      text-align: left;
+      font-size: 9px;
+      letter-spacing: 3px;
+      border-bottom: 1px solid var(--dim);
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    th:hover { color: #fff; }
+    th.asc::after  { content: ' ▲'; }
+    th.desc::after { content: ' ▼'; }
+
+    td {
+      padding: 5px 12px;
+      border-bottom: 1px solid rgba(0,255,65,0.05);
+      white-space: nowrap;
+    }
+
+    tr.alt td { background: rgba(0,229,255,0.02); }
+    tr:hover td { background: rgba(0,255,65,0.06); }
+
+    .c-proc { color: #e8e8e8; }
+    .c-dom  { color: var(--c); }
+    .c-ip   { color: rgba(0,255,65,0.65); }
+    .c-port { color: var(--or); }
+    .c-pid  { color: rgba(0,255,65,0.35); }
+    .c-ts   { color: rgba(0,255,65,0.28); font-size: 10px; }
+
+    .s-estab { color: var(--g);  text-shadow: 0 0 5px var(--g); }
+    .s-twait { color: var(--or); }
+    .s-cwait { color: var(--pk); }
+    .s-list  { color: rgba(0,255,65,0.35); }
+    .s-udp   { color: rgba(0,229,255,0.45); }
+    .s-other { color: var(--dim); }
+
+    .p-tcp { color: var(--g); }
+    .p-udp { color: var(--c); }
+
+    @keyframes rowIn {
+      from { opacity: 0; background: rgba(0,255,65,0.18); }
+      to   { opacity: 1; }
+    }
+    .new td { animation: rowIn 0.6s ease-out; }
+
+    .empty {
+      text-align: center;
+      padding: 80px 0;
+      color: var(--dim);
+      font-size: 13px;
+      letter-spacing: 4px;
+    }
+
+    /* ── STATUS BAR ── */
+    .statusbar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      padding: 4px 22px;
+      border-top: 1px solid var(--dim);
+      background: var(--bg2);
+      display: flex;
+      gap: 20px;
+      font-size: 10px;
+      color: var(--dim);
+      z-index: 50;
+      align-items: center;
+    }
+
+    .live  { color: var(--g); text-shadow: 0 0 6px var(--g); }
+    .err   { color: var(--pk); }
+
+    @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0; } }
+    .cursor {
+      display: inline-block;
+      width: 7px; height: 12px;
+      background: var(--g);
+      animation: blink 1s step-end infinite;
+      vertical-align: middle;
+      margin-left: 3px;
+    }
+
+    .ml { margin-left: auto; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <pre>
+ ███╗   ██╗███████╗████████╗    ███╗   ███╗ ██████╗ ███╗   ██╗██╗████████╗ ██████╗ ██████╗
+ ████╗  ██║██╔════╝╚══██╔══╝    ████╗ ████║██╔═══██╗████╗  ██║██║╚══██╔══╝██╔═══██╗██╔══██╗
+ ██╔██╗ ██║█████╗     ██║       ██╔████╔██║██║   ██║██╔██╗ ██║██║   ██║   ██║   ██║██████╔╝
+ ██║╚██╗██║██╔══╝     ██║       ██║╚██╔╝██║██║   ██║██║╚██╗██║██║   ██║   ██║   ██║██╔══██╗
+ ██║ ╚████║███████╗   ██║       ██║ ╚═╝ ██║╚██████╔╝██║ ╚████║██║   ██║   ╚██████╔╝██║  ██║
+ ╚═╝  ╚═══╝╚══════╝   ╚═╝       ╚═╝     ╚═╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝</pre>
+    <div class="brand-sub">WINDOWS NETWORK INTELLIGENCE SYSTEM v1.0</div>
+  </div>
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-val" id="s-total">—</span>
+      <span class="stat-lbl">TOTAL</span>
+    </div>
+    <div class="stat">
+      <span class="stat-val" id="s-estab">—</span>
+      <span class="stat-lbl">ESTABLISHED</span>
+    </div>
+    <div class="stat">
+      <span class="stat-val" id="s-procs">—</span>
+      <span class="stat-lbl">PROCESSES</span>
+    </div>
+  </div>
+</header>
+
+<div class="controls">
+  <button class="btn on"  data-f="all">ALL</button>
+  <button class="btn"     data-f="ESTABLISHED">ESTABLISHED</button>
+  <button class="btn"     data-f="TCP">TCP</button>
+  <button class="btn"     data-f="UDP">UDP</button>
+  <span class="sep">|</span>
+  <input class="search" id="q" type="text" placeholder="FILTER PROCESS / IP / DOMAIN / PORT…" autocomplete="off">
+</div>
+
+<div class="wrap">
+  <table>
+    <thead>
+      <tr>
+        <th data-k="processName">PROCESS</th>
+        <th data-k="proto">PROTO</th>
+        <th data-k="remoteIp">REMOTE IP</th>
+        <th data-k="domain">DOMAIN</th>
+        <th data-k="remotePort">PORT</th>
+        <th data-k="state">STATE</th>
+        <th data-k="pid">PID</th>
+        <th data-k="timestamp">TIMESTAMP</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<div class="statusbar">
+  <span id="st-msg"><span class="live">[ LIVE ]</span> Connecting…</span>
+  <span id="st-count"></span>
+  <span id="st-time"></span>
+  <span class="ml">AUTO-REFRESH 3s<span class="cursor"></span></span>
+</div>
+
+<script>
+  let all = [];
+  let filter = 'all';
+  let sortKey = 'processName';
+  let sortDir = 1;
+  let query = '';
+
+  const tbody = document.getElementById('tbody');
+  const qEl   = document.getElementById('q');
+
+  // filter buttons
+  document.querySelectorAll('.btn[data-f]').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.btn[data-f]').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      filter = b.dataset.f;
+      render();
+    });
+  });
+
+  // search
+  qEl.addEventListener('input', () => { query = qEl.value.toLowerCase(); render(); });
+
+  // sort
+  document.querySelectorAll('th[data-k]').forEach(th => {
+    th.addEventListener('click', () => {
+      const k = th.dataset.k;
+      document.querySelectorAll('th').forEach(t => t.classList.remove('asc','desc'));
+      if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
+      th.classList.add(sortDir === 1 ? 'asc' : 'desc');
+      render();
+    });
+  });
+
+  function stateClass(s) {
+    switch ((s||'').toUpperCase()) {
+      case 'ESTABLISHED': return 's-estab';
+      case 'TIME_WAIT':   return 's-twait';
+      case 'CLOSE_WAIT':  return 's-cwait';
+      case 'LISTENING':   return 's-list';
+      case 'STATELESS':   return 's-udp';
+      default:            return 's-other';
+    }
+  }
+
+  function fmtTs(iso) {
+    // "2024-01-15T12:34:56.789Z" → "2024-01-15 12:34:56"
+    return iso.replace('T',' ').replace(/\.\d+Z$/,'');
+  }
+
+  function x(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function render() {
+    let data = all.filter(c => {
+      if (filter === 'ESTABLISHED' && c.state !== 'ESTABLISHED') return false;
+      if (filter === 'TCP'         && c.proto !== 'TCP')         return false;
+      if (filter === 'UDP'         && c.proto !== 'UDP')         return false;
+      if (query) {
+        const hay = `${c.processName} ${c.remoteIp} ${c.domain} ${c.remotePort} ${c.state}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    data.sort((a, b) => {
+      const av = (a[sortKey] || '').toLowerCase();
+      const bv = (b[sortKey] || '').toLowerCase();
+      return av < bv ? -sortDir : av > bv ? sortDir : 0;
+    });
+
+    if (!data.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty">[ NO CONNECTIONS MATCH FILTER ]</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = data.map((c, i) => {
+      const domDisplay = (c.domain && c.domain !== c.remoteIp) ? x(c.domain) : '<span style="color:var(--dim)">—</span>';
+      return `<tr class="${i % 2 ? 'alt' : ''}">
+        <td class="c-proc">${x(c.processName)}</td>
+        <td class="p-${c.proto.toLowerCase()}">${x(c.proto)}</td>
+        <td class="c-ip">${x(c.remoteIp)}</td>
+        <td class="c-dom">${domDisplay}</td>
+        <td class="c-port">${x(c.remotePort)}</td>
+        <td class="${stateClass(c.state)}">${x(c.state)}</td>
+        <td class="c-pid">${x(c.pid)}</td>
+        <td class="c-ts">${x(fmtTs(c.timestamp))}</td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('s-total').textContent = all.length;
+    document.getElementById('s-estab').textContent = all.filter(c => c.state === 'ESTABLISHED').length;
+    document.getElementById('s-procs').textContent = new Set(all.map(c => c.processName)).size;
+  }
+
+  async function poll() {
+    try {
+      const res  = await fetch('/api/connections');
+      const data = await res.json();
+      all = data.connections || [];
+      render();
+      document.getElementById('st-msg').innerHTML   = '<span class="live">[ LIVE ]</span> Feed active';
+      document.getElementById('st-count').textContent = `${all.length} connections visible`;
+      document.getElementById('st-time').textContent  = `Last sync: ${new Date().toLocaleTimeString()}`;
+    } catch {
+      document.getElementById('st-msg').innerHTML = '<span class="err">[ ERR ]</span> Cannot reach server';
+    }
+  }
+
+  poll();
+  setInterval(poll, 3000);
+</script>
+</body>
+</html>
